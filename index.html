@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Playable Math</title>
+<meta name="description" content="Small daily games that make math playable. No accounts, no tracking.">
+<meta property="og:title" content="Playable Math">
+<meta property="og:description" content="Small daily games that make math playable.">
+<meta property="og:type" content="website">
+<style>
+  /* kit:css start */
+  /* Shared look of the Playable Math games. Each game sets its own --ink, --muted and --accent after this block. */
+  :root { color-scheme: light; --bg: #f7f3ea; --card: #fffdf8; --line: #e4dccb; --ink: #26231f; --muted: #7b756c; --accent: #b5302a; }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; -webkit-text-size-adjust: 100%; }
+  main { max-width: 480px; margin: 0 auto; padding: 16px 16px 40px; }
+  header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+  h1 { font: 700 30px/1.1 Georgia, "Times New Roman", serif; margin: 0; }
+  #sub { color: var(--muted); font-size: 14px; text-align: right; font-variant-numeric: tabular-nums; }
+  .status { min-height: 52px; margin: 0 0 10px; }
+  .big { font-size: 21px; font-weight: 650; font-variant-numeric: tabular-nums; }
+  .small { color: var(--muted); font-size: 14px; }
+  .panel { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; margin: 12px 0 0; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  button { font: inherit; font-size: 15px; border: 0; border-radius: 999px; padding: 9px 16px; background: var(--ink); color: var(--bg); cursor: pointer; touch-action: manipulation; }
+  button.ghost { background: transparent; color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--line); }
+  button:disabled { opacity: .45; cursor: default; }
+  details { margin-top: 24px; color: var(--muted); font-size: 14px; }
+  summary { cursor: pointer; color: var(--ink); }
+  details ul { padding-left: 20px; margin: 8px 0 0; }
+  details li { margin: 3px 0; }
+  footer { margin-top: 28px; color: var(--muted); font-size: 14px; }
+  footer a { color: inherit; }
+  #toast { position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 20px); background: var(--ink); color: var(--bg); padding: 8px 14px; border-radius: 999px; font-size: 14px; opacity: 0; transition: opacity .25s, transform .25s; pointer-events: none; }
+  #toast.show { opacity: 1; transform: translate(-50%, 0); }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
+  /* kit:css end */
+  .lead { font-size: 17px; margin: 0 0 18px; }
+  .game { display: flex; gap: 16px; align-items: center; padding: 14px 16px; margin: 0 0 12px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; color: var(--ink); text-decoration: none; -webkit-tap-highlight-color: transparent; }
+  .game:hover { border-color: var(--g); }
+  .game h2 { font: 700 23px/1.1 Georgia, "Times New Roman", serif; margin: 0 0 4px; color: var(--g); }
+  .game p { margin: 0; font-size: 15px; }
+  .game .tag { margin-top: 6px; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .pic { flex: none; width: 72px; height: 72px; display: grid; gap: 2px; }
+  .sand { grid-template-columns: repeat(5, 1fr); }
+  .sand i { border-radius: 3px; }
+  .coins { grid-template-columns: repeat(5, 1fr); align-content: center; gap: 4px 3px; padding: 4px; }
+  .coins i { aspect-ratio: 1; border-radius: 50%; }
+  .coins i.h { background: var(--g); }
+  .coins i.t { box-shadow: inset 0 0 0 1.5px var(--g); }
+  .coins i.f { box-shadow: 0 0 0 1.5px #b5302a; }
+  .soon { --g: var(--muted); border-style: dashed; }
+  .soon .pic { grid-template-columns: repeat(5, 1fr); align-content: center; gap: 5px; padding: 6px; opacity: .45; filter: blur(.6px); }
+  .soon .pic i { aspect-ratio: 1; border-radius: 50%; background: var(--line); }
+  .soon .pic i.on { background: var(--muted); }
+  .soon h2 { color: var(--ink); opacity: .75; }
+  .soon .when { font-weight: 650; color: var(--ink); margin: 0 0 4px; }
+  .soon .why { margin-top: 6px; font-size: 13px; color: var(--muted); }
+  h3 { font-size: 15px; font-weight: 650; color: var(--muted); margin: 22px 0 10px; }
+</style>
+</head>
+<body>
+<main>
+  <header><h1>Playable Math</h1><div id="sub"></div></header>
+  <p class="lead">Small daily games that make math playable.</p>
+
+  <div id="games"></div>
+  <h3 id="soonHead" hidden>Coming up</h3>
+  <div id="soon"></div>
+
+  <footer>No accounts and no tracking: your results stay in this browser.<br><a href="https://github.com/octets-eu/ai-math-games">Source on GitHub</a></footer>
+</main>
+<script>
+'use strict';
+
+// kit:js start
+// Shared code of the Playable Math games. No DOM work runs until a function is called.
+const $ = s => document.querySelector(s);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const pad = n => String(n).padStart(2, '0');
+const plural = (n, word, many = word + 's') => n + ' ' + (n === 1 ? word : many);
+
+// Seeded random numbers: the same seed gives the same game on every device.
+function mulberry32(a) {
+  return function () {
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function hashString(s) {
+  let h = 2166136261 >>> 0;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return h >>> 0;
+}
+
+function randomSeed() {
+  try { return crypto.getRandomValues(new Uint32Array(1))[0]; } catch { return (Math.random() * 2 ** 32) >>> 0; }
+}
+
+// Days: the player's local date, as in Wordle. Day 1 is the launch date.
+const dateKey = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+
+function dayNumber(key, launch) {
+  const [y, m, d] = key.split('-').map(Number), [ly, lm, ld] = launch.split('-').map(Number);
+  return Math.round((Date.UTC(y, m - 1, d) - Date.UTC(ly, lm - 1, ld)) / 864e5) + 1;
+}
+
+function untilTomorrow(now = new Date()) {
+  const s = Math.floor((new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1) - now) / 1000);
+  return pad(Math.floor(s / 3600)) + ':' + pad(Math.floor(s / 60) % 60) + ':' + pad(s % 60);
+}
+
+// Saving: one JSON object per game. Storage can be missing (data: URLs, some private modes), and the game must still work.
+function loadStore(key, defaults) {
+  try { return Object.assign(defaults, JSON.parse(localStorage.getItem(key))); } catch { return defaults; }
+}
+
+function saveStore(key, value) {
+  try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* no storage: the game still works */ }
+}
+
+// Links: challenges travel in the URL fragment, binary codes as base64url.
+const hashParams = () => new URLSearchParams(location.hash.slice(1));
+const b64u = bytes => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const unb64u = s => Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+
+function clearHash() {
+  if (!location.hash) return;
+  try { history.replaceState(null, '', location.href.split('#')[0]); } catch { /* sandboxed: leave it */ }
+}
+
+// Sharing: the share sheet on phones, the clipboard elsewhere.
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); return true; } catch { /* fall back below */ }
+  const ta = document.createElement('textarea');
+  ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+  document.body.appendChild(ta); ta.select();
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch { ok = false; }
+  ta.remove();
+  return ok;
+}
+
+async function shareText(text, copied = 'Copied to clipboard') {
+  if (navigator.share && matchMedia('(pointer: coarse)').matches) {
+    try { await navigator.share({ text }); return; } catch (e) { if (e && e.name === 'AbortError') return; }
+  }
+  toast((await copyText(text)) ? copied : 'Could not copy');
+}
+
+// Results for socials, the same shape in every game:
+//   Avalanche #12 · 187 of 251
+//   ⬜⬜⬜🟨🟥
+//   https://… (only where the page has a public address)
+function resultText({ game, number, line, grid, url = gameURL() }) {
+  return [game + (number ? ' #' + number : '') + ' · ' + line, grid, url].filter(Boolean).join('\n');
+}
+
+const shareResult = r => shareText(resultText(r));
+
+// The game's public address, without the fragment. None for local files, a local server or an embedded copy: nobody else can open those.
+function gameURL() {
+  if (!/^https?:$/.test(location.protocol) || /^(localhost|127\.)/.test(location.hostname)) return '';
+  try { if (window.top !== window) return ''; } catch { return ''; }
+  return location.href.split('#')[0];
+}
+
+let toastTimer = 0;
+function toast(msg) {
+  let t = $('#toast');
+  if (!t) { t = document.createElement('div'); t.id = 'toast'; t.setAttribute('role', 'status'); document.body.appendChild(t); }
+  t.textContent = msg; t.classList.add('show');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 1800);
+}
+// kit:js end
+
+// The catalogue. A game is published from its date on; before that its card is a teaser without a link.
+// Games already online can be playable early. New games go out on weekdays.
+const GAMES = [
+  { id: 'avalanche', name: 'Avalanche', date: '2026-12-17', early: true, ink: '#3b2a1a',
+    text: 'Drop five grains on today’s sandpile and set off the biggest avalanche.' },
+  { id: 'forger', name: 'Forger', date: '2026-12-18', early: true, ink: '#1f2b45',
+    text: 'Write twenty coin flips that look random, and see if a friend can spot the fake.' },
+  { id: 'avoid', name: 'Avoid', date: '2026-12-21',
+    text: 'Place as many dots on a small grid as you can without making today’s pattern: three in a line, an isosceles triangle, two equal distances. However you play, order turns up eventually.',
+    why: 'Behind it: Ramsey theory, and records for patternless grids found by AI systems in 2023 and 2025.' },
+  { id: 'ruler', name: 'Ruler', date: '2026-12-22',
+    text: 'Put as few marks as you can on a ruler so that every whole length from 1 to its end can be measured between two marks. Some days ask the opposite: every distance between marks must be different.',
+    why: 'Behind it: difference bases and Sidon sets, where AI set a new record in 2025.' },
+  { id: 'matchsticks', name: 'Matchsticks', date: '2026-12-23',
+    text: 'Arrange today’s pins so that as many pairs as possible sit exactly one matchstick apart. Random spots give nothing: only structure makes distances match.',
+    why: 'Behind it: Erdős’s unit distance problem, whose 1946 conjecture an AI model disproved in May 2026.' },
+];
+
+const today = dateKey(new Date());
+const fmt = key => new Date(key + 'T12:00').toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
+const open = g => g.date <= today || g.early;
+
+// Small pictures, drawn from the games' own palettes.
+const rng = mulberry32(hashString('entropy-games-home'));
+const SAND = ['#f4ecd8', '#e6cf9c', '#cfa35c', '#9a6330'];
+const FLIPS = ['HTHHT', 'TTHTH', 'HTHTH', 'HHHTT', 'THTTH'];   // row 3 alternates: the fake
+const PICS = {
+  avalanche: () => '<div class="pic sand">' + Array.from({ length: 25 }, () => '<i style="background:' + SAND[Math.min(3, Math.floor(rng() * 4.6))] + '"></i>').join('') + '</div>',
+  forger: () => '<div class="pic coins">' + FLIPS.map((row, r) => [...row].map(c => '<i class="' + (c === 'H' ? 'h' : 't') + (r === 2 ? ' f' : '') + '"></i>').join('')).join('') + '</div>',
+};
+const soonPic = () => '<div class="pic">' + Array.from({ length: 25 }, (_, i) => '<i' + ([2, 6, 8, 12, 16, 18, 22].includes(i) ? ' class="on"' : '') + '></i>').join('') + '</div>';
+
+// What you've played, read from each game's own storage (same site, same browser).
+function status(g) {
+  if (g.id === 'avalanche') {
+    const av = loadStore('avalanche-v1', { days: {} });
+    let streak = 0;
+    for (const d = new Date(); av.days[dateKey(d)] && av.days[dateKey(d)].drops.length === 5; d.setDate(d.getDate() - 1)) streak++;
+    const played = av.days[today] && av.days[today].drops.length === 5;
+    return 'Daily · ' + (played ? 'played today' + (streak > 1 ? ' · ' + streak + '-day streak' : '') : 'a new pile today');
+  }
+  if (g.id === 'forger') {
+    const fg = loadStore('forger-v1', { best: null });
+    return 'Solo rounds and challenge links' + (fg.best != null ? ' · best at spotting: ' + fg.best + ' of 10' : '');
+  }
+  return 'Daily';
+}
+
+const esc = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const live = GAMES.filter(open), soon = GAMES.filter(g => !open(g));
+$('#games').innerHTML = live.map(g => '<a class="game" href="' + g.id + '/" style="--g:' + (g.ink || 'var(--ink)') + '">' + (PICS[g.id] || soonPic)() +
+  '<div><h2>' + esc(g.name) + '</h2><p>' + esc(g.text) + '</p><div class="tag">' + esc(status(g)) + '</div></div></a>').join('');
+$('#soon').innerHTML = soon.map(g => '<div class="game soon">' + soonPic() +
+  '<div><div class="tag when">' + esc(fmt(g.date)) + '</div><h2>' + esc(g.name) + '</h2><p>' + esc(g.text) + '</p>' + (g.why ? '<div class="why">' + esc(g.why) + '</div>' : '') + '</div></div>').join('');
+$('#soonHead').hidden = !soon.length;
+$('#sub').textContent = new Date().toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
+</script>
+</body>
+</html>

@@ -1,0 +1,684 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Forger</title>
+<meta name="claude:search" content="A small game about faking randomness with coin flips. Spot the fake among five strings of twenty coin flips, four real and one written to look random, over ten rounds that get harder. Or forge your own twenty flips and send a link that hides them among four real strings for a friend to find. Paper and ink look with a red FORGED stamp, and a careful-friend meter that rates how convincing your fake is.">
+<style>
+  /* kit:css start */
+  /* Shared look of the Playable Math games. Each game sets its own --ink, --muted and --accent after this block. */
+  :root { color-scheme: light; --bg: #f7f3ea; --card: #fffdf8; --line: #e4dccb; --ink: #26231f; --muted: #7b756c; --accent: #b5302a; }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; -webkit-text-size-adjust: 100%; }
+  main { max-width: 480px; margin: 0 auto; padding: 16px 16px 40px; }
+  header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+  h1 { font: 700 30px/1.1 Georgia, "Times New Roman", serif; margin: 0; }
+  #sub { color: var(--muted); font-size: 14px; text-align: right; font-variant-numeric: tabular-nums; }
+  .status { min-height: 52px; margin: 0 0 10px; }
+  .big { font-size: 21px; font-weight: 650; font-variant-numeric: tabular-nums; }
+  .small { color: var(--muted); font-size: 14px; }
+  .panel { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; margin: 12px 0 0; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  button { font: inherit; font-size: 15px; border: 0; border-radius: 999px; padding: 9px 16px; background: var(--ink); color: var(--bg); cursor: pointer; touch-action: manipulation; }
+  button.ghost { background: transparent; color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--line); }
+  button:disabled { opacity: .45; cursor: default; }
+  details { margin-top: 24px; color: var(--muted); font-size: 14px; }
+  summary { cursor: pointer; color: var(--ink); }
+  details ul { padding-left: 20px; margin: 8px 0 0; }
+  details li { margin: 3px 0; }
+  footer { margin-top: 28px; color: var(--muted); font-size: 14px; }
+  footer a { color: inherit; }
+  #toast { position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 20px); background: var(--ink); color: var(--bg); padding: 8px 14px; border-radius: 999px; font-size: 14px; opacity: 0; transition: opacity .25s, transform .25s; pointer-events: none; }
+  #toast.show { opacity: 1; transform: translate(-50%, 0); }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
+  /* kit:css end */
+  :root { --ink: #1f2b45; --muted: #737a89; --accent: #b5302a; --gold: #d9a23d; }
+  h1 { cursor: pointer; }
+  .panel { font-size: 15px; }
+  .lead { font-size: 17px; margin: 0 0 18px; }
+  .choice { display: block; width: 100%; text-align: left; border-radius: 14px; padding: 14px 16px; margin: 0 0 10px; font-size: 18px; font-weight: 650; }
+  .choice small { display: block; font-weight: 400; font-size: 14px; opacity: .75; margin-top: 2px; }
+  #homeNote { color: var(--muted); font-size: 14px; margin-top: 4px; }
+  #lineup { display: flex; flex-direction: column; gap: 8px; }
+  .str { position: relative; display: flex; align-items: center; gap: 10px; width: 100%; margin: 0; padding: 11px 12px; background: var(--card); color: var(--ink); border-radius: 12px; box-shadow: inset 0 0 0 1.5px var(--line); text-align: left; -webkit-tap-highlight-color: transparent; }
+  button.str:disabled { opacity: 1; cursor: default; }
+  button.str:not(:disabled):hover { box-shadow: inset 0 0 0 2px var(--ink); }
+  .str .tag { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: 15px; font-weight: 650; color: var(--muted); flex: none; }
+  .str.picked .tag { background: var(--ink); color: var(--card); }
+  .str .body { flex: 1; min-width: 0; }
+  .str.picked { box-shadow: inset 0 0 0 2.5px var(--ink); }
+  .str.fake { background: #fff4ef; box-shadow: inset 0 0 0 2px var(--accent); }
+  .str.fake.picked { box-shadow: inset 0 0 0 3px var(--accent); }
+  .coins { display: grid; grid-template-columns: repeat(20, 1fr); gap: 3px; align-items: center; }
+  .coin { position: relative; display: block; aspect-ratio: 1; border-radius: 50%; }
+  .coin.h { background: var(--ink); }
+  .coin.t { box-shadow: inset 0 0 0 2px var(--ink); }
+  .coin.e { box-shadow: inset 0 0 0 1.5px var(--line); }
+  .coin.next { box-shadow: inset 0 0 0 2px var(--muted); }
+  .coin.run::after { content: ''; position: absolute; left: -2px; right: -2px; bottom: -6px; height: 3px; background: var(--gold); }
+  .meta { font-size: 13px; color: var(--muted); margin-top: 9px; font-variant-numeric: tabular-nums; }
+  .stamp { position: absolute; right: 12px; bottom: 7px; border: 2.5px solid var(--accent); color: var(--accent); font: 700 12px/1 Georgia, serif; letter-spacing: .16em; padding: 4px 5px 3px 7px; border-radius: 4px; transform: rotate(-8deg); background: rgba(255, 244, 239, .92); animation: stamp .28s ease-out; pointer-events: none; }
+  @keyframes stamp { from { transform: rotate(-8deg) scale(1.8); opacity: 0; } to { transform: rotate(-8deg) scale(1); opacity: 1; } }
+  #marks { display: flex; gap: 6px; margin: 2px 0 4px; }
+  .mark { width: 20px; height: 20px; border-radius: 5px; }
+  .mark.hit { background: var(--ink); }
+  .mark.miss { box-shadow: inset 0 0 0 2px var(--accent); }
+  .pad { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+  .pad button { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 16px 8px; border-radius: 14px; font-size: 18px; font-weight: 600; background: var(--card); color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--line); user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+  .pad button:not(:disabled):active { background: #efe8d8; }
+  .pad .coin { width: 22px; flex: none; }
+  .verdict { font-size: 20px; font-weight: 650; }
+  .meter { position: relative; height: 10px; border-radius: 5px; background: var(--line); margin: 10px 0 8px; }
+  .meter i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 5px; background: var(--ink); transition: width .3s; }
+  .meter b { position: absolute; left: 20%; top: -4px; bottom: -4px; width: 2px; background: var(--muted); }
+  .facts { margin: 10px 0 0; padding-left: 18px; font-size: 14px; }
+  .facts li { margin: 4px 0; }
+  label.name { display: block; margin-top: 14px; font-size: 14px; color: var(--muted); }
+  label.name input { display: block; width: 100%; margin-top: 4px; font: inherit; font-size: 16px; color: var(--ink); padding: 8px 12px; border-radius: 10px; border: 1.5px solid var(--line); background: #fff; }
+  #linkbox { margin-top: 10px; font-size: 13px; color: var(--muted); word-break: break-all; -webkit-user-select: all; user-select: all; }
+</style>
+</head>
+<body>
+<main>
+  <header><h1 id="title" title="Home">Forger</h1><div id="sub"></div></header>
+
+  <section id="home">
+    <p class="lead">Twenty coin flips, five times over. Four strings are real. One was faked by someone trying to look random. Can you tell which?</p>
+    <button class="choice" id="goSpot">Spot the fake<small>Ten rounds against a bot forger</small></button>
+    <button class="choice ghost" id="goForge">Forge your own<small>Write twenty flips and send them to a friend</small></button>
+    <div id="homeNote"></div>
+  </section>
+
+  <section id="play" hidden>
+    <div class="status" aria-live="polite"><div class="big" id="big"></div><div class="small" id="small"></div></div>
+    <div id="lineup"></div>
+    <div id="marks" hidden></div>
+    <div id="lesson" class="panel" hidden></div>
+    <div class="row" id="actions"></div>
+  </section>
+
+  <section id="forge" hidden>
+    <div class="status"><div class="big" id="fbig"></div><div class="small" id="fsmall">Tap Heads or Tails. Your friend will see your string hidden among four real ones.</div></div>
+    <div class="str" id="slots"></div>
+    <div class="pad"><button id="heads"><span class="coin h"></span>Heads</button><button id="tails"><span class="coin t"></span>Tails</button></div>
+    <div class="row"><button id="undo" class="ghost">Undo</button><button id="restart" class="ghost">Start over</button></div>
+    <div id="check" class="panel" hidden>
+      <div class="verdict" id="verdict"></div>
+      <div class="meter"><i id="meter"></i><b></b></div>
+      <div id="chance"></div>
+      <ul class="facts" id="facts"></ul>
+      <label class="name">Sign it (optional)<input id="name" type="text" maxlength="20" autocomplete="nickname" placeholder="Your name"></label>
+      <div class="row"><button id="send">Send link</button><button id="handover" class="ghost">Hand over</button></div>
+      <div id="linkbox" hidden></div>
+    </div>
+  </section>
+
+  <details>
+    <summary>How to play</summary>
+    <ul>
+      <li>Each string is twenty flips of a coin: a dot is heads, a ring is tails.</li>
+      <li>Spot the fake: four strings are real coin flips and one is faked. Tap the fake. Ten rounds, and the fakes get better.</li>
+      <li>The fakes in Spot come from a bot that writes coin flips the way people do when they try to look random.</li>
+      <li>Forge your own: write twenty flips. The link hides them among four real strings, and your friend gets one pick.</li>
+      <li>Keys: 1 to 5 to pick, H and T to forge, Backspace to undo.</li>
+    </ul>
+  </details>
+  <footer><a href="../">More Playable Math</a></footer>
+</main>
+<script>
+'use strict';
+
+// kit:js start
+// Shared code of the Playable Math games. No DOM work runs until a function is called.
+const $ = s => document.querySelector(s);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const pad = n => String(n).padStart(2, '0');
+const plural = (n, word, many = word + 's') => n + ' ' + (n === 1 ? word : many);
+
+// Seeded random numbers: the same seed gives the same game on every device.
+function mulberry32(a) {
+  return function () {
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function hashString(s) {
+  let h = 2166136261 >>> 0;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return h >>> 0;
+}
+
+function randomSeed() {
+  try { return crypto.getRandomValues(new Uint32Array(1))[0]; } catch { return (Math.random() * 2 ** 32) >>> 0; }
+}
+
+// Days: the player's local date, as in Wordle. Day 1 is the launch date.
+const dateKey = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+
+function dayNumber(key, launch) {
+  const [y, m, d] = key.split('-').map(Number), [ly, lm, ld] = launch.split('-').map(Number);
+  return Math.round((Date.UTC(y, m - 1, d) - Date.UTC(ly, lm - 1, ld)) / 864e5) + 1;
+}
+
+function untilTomorrow(now = new Date()) {
+  const s = Math.floor((new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1) - now) / 1000);
+  return pad(Math.floor(s / 3600)) + ':' + pad(Math.floor(s / 60) % 60) + ':' + pad(s % 60);
+}
+
+// Saving: one JSON object per game. Storage can be missing (data: URLs, some private modes), and the game must still work.
+function loadStore(key, defaults) {
+  try { return Object.assign(defaults, JSON.parse(localStorage.getItem(key))); } catch { return defaults; }
+}
+
+function saveStore(key, value) {
+  try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* no storage: the game still works */ }
+}
+
+// Links: challenges travel in the URL fragment, binary codes as base64url.
+const hashParams = () => new URLSearchParams(location.hash.slice(1));
+const b64u = bytes => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const unb64u = s => Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+
+function clearHash() {
+  if (!location.hash) return;
+  try { history.replaceState(null, '', location.href.split('#')[0]); } catch { /* sandboxed: leave it */ }
+}
+
+// Sharing: the share sheet on phones, the clipboard elsewhere.
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); return true; } catch { /* fall back below */ }
+  const ta = document.createElement('textarea');
+  ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+  document.body.appendChild(ta); ta.select();
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch { ok = false; }
+  ta.remove();
+  return ok;
+}
+
+async function shareText(text, copied = 'Copied to clipboard') {
+  if (navigator.share && matchMedia('(pointer: coarse)').matches) {
+    try { await navigator.share({ text }); return; } catch (e) { if (e && e.name === 'AbortError') return; }
+  }
+  toast((await copyText(text)) ? copied : 'Could not copy');
+}
+
+// Results for socials, the same shape in every game:
+//   Avalanche #12 · 187 of 251
+//   ⬜⬜⬜🟨🟥
+//   https://… (only where the page has a public address)
+function resultText({ game, number, line, grid, url = gameURL() }) {
+  return [game + (number ? ' #' + number : '') + ' · ' + line, grid, url].filter(Boolean).join('\n');
+}
+
+const shareResult = r => shareText(resultText(r));
+
+// The game's public address, without the fragment. None for local files, a local server or an embedded copy: nobody else can open those.
+function gameURL() {
+  if (!/^https?:$/.test(location.protocol) || /^(localhost|127\.)/.test(location.hostname)) return '';
+  try { if (window.top !== window) return ''; } catch { return ''; }
+  return location.href.split('#')[0];
+}
+
+let toastTimer = 0;
+function toast(msg) {
+  let t = $('#toast');
+  if (!t) { t = document.createElement('div'); t.id = 'toast'; t.setAttribute('role', 'status'); document.body.appendChild(t); }
+  t.textContent = msg; t.classList.add('show');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 1800);
+}
+// kit:js end
+
+// ---------- settings (from simulation.md) ----------
+const N = 20;              // flips per string
+const K = 5;               // strings per lineup, one of them fake
+const ROUNDS = 10;         // rounds of Spot
+// The Spot ladder: the bot forger's switch chance and longest streak allowed, round by round.
+const LADDER = [[0.8, 3], [0.75, 3], [0.7, 3], [0.75, 4], [0.7, 4], [0.65, 4], [0.65, 5], [0.6, 4], [0.6, 5], [0.55, 4]];
+// The careful friend's idea of how people fake: weight, p, cap, decay.
+const FAKERS = [[0.75, 0.6, Infinity, 0.8], [0.25, 0.35, Infinity, 1]];
+const STORE = 'forger-v1';
+const VERSION = 1;         // link format
+const TAGS = 'ABCDE';
+
+// ---------- core: same code as sim.js (mulberry32 and hashString are in the kit) ----------
+// Heads, switches (times the coin changes side) and the longest streak. Bit i is flip i, 1 = heads.
+function stats(x, n) {
+  let heads = 0, switches = 0, run = 0, longest = 0, prev = -1;
+  for (let i = 0; i < n; i++) {
+    const b = (x >>> i) & 1;
+    heads += b;
+    if (b === prev) run++; else { if (prev >= 0) switches++; run = 1; prev = b; }
+    if (run > longest) longest = run;
+  }
+  return { heads, switches, longest };
+}
+
+// How many of the 2^n strings have each (switches, longest streak) pair. Index: s * (n + 1) + r.
+function streakTable(n) {
+  const W = n + 1;
+  let cur = new Map([[1 * W * W + 1 * W + 0, 2]]);
+  for (let i = 1; i < n; i++) {
+    const next = new Map();
+    const add = (k, c) => next.set(k, (next.get(k) || 0) + c);
+    for (const [k, c] of cur) {
+      const run = Math.floor(k / (W * W)), longest = Math.floor(k / W) % W, s = k % W;
+      add((run + 1) * W * W + Math.max(longest, run + 1) * W + s, c);
+      add(1 * W * W + longest * W + s + 1, c);
+    }
+    cur = next;
+  }
+  const table = new Float64Array(W * W);
+  for (const [k, c] of cur) { const longest = Math.floor(k / W) % W, s = k % W; table[s * W + longest] += c; }
+  return table;
+}
+
+function switchChance(run, p, cap, decay = 1) { return run >= cap ? 1 : 1 - (1 - p) * decay ** (run - 1); }
+
+function botTable(n, p, cap, decay = 1) {
+  const W = n + 1;
+  let cur = new Map([[1 * W * W + 1 * W + 0, 1]]);
+  for (let i = 1; i < n; i++) {
+    const next = new Map();
+    const add = (k, c) => { if (c) next.set(k, (next.get(k) || 0) + c); };
+    for (const [k, c] of cur) {
+      const run = Math.floor(k / (W * W)), longest = Math.floor(k / W) % W, s = k % W, sw = switchChance(run, p, cap, decay);
+      add((run + 1) * W * W + Math.max(longest, run + 1) * W + s, c * (1 - sw));
+      add(1 * W * W + longest * W + s + 1, c * sw);
+    }
+    cur = next;
+  }
+  const table = new Float64Array(W * W);
+  for (const [k, c] of cur) { const longest = Math.floor(k / W) % W, s = k % W; table[s * W + longest] += c; }
+  return table;
+}
+
+function suspicionTable(n) {
+  const real = streakTable(n), total = 2 ** n, sus = new Float64Array(real.length);
+  const fake = new Float64Array(real.length);
+  for (const [w, p, cap, decay] of FAKERS) { const t = botTable(n, p, cap, decay); for (let i = 0; i < t.length; i++) fake[i] += w * t[i]; }
+  for (let i = 0; i < sus.length; i++) sus[i] = real[i] ? fake[i] / (real[i] / total) : 0;
+  return sus;
+}
+
+function pickChance(table, score, mine, n, k) {
+  const total = 2 ** n;
+  let below = 0, same = 0;
+  for (let i = 0; i < table.length; i++) { if (!table[i]) continue; if (score[i] < mine) below += table[i]; else if (score[i] === mine) same += table[i]; }
+  const A = below / total, E = same / total, m = k - 1;
+  let p = 0, binom = 1;
+  for (let j = 0; j <= m; j++) {
+    p += binom * E ** j * A ** (m - j) / (j + 1);
+    binom = binom * (m - j) / (j + 1);
+  }
+  return p;
+}
+
+function botString(rng, n, p, cap, decay = 1) {
+  let b = rng() < 0.5 ? 1 : 0, run = 1, x = b;
+  for (let i = 1; i < n; i++) {
+    if (rng() < switchChance(run, p, cap, decay)) { b ^= 1; run = 1; } else run++;
+    x |= b << i;
+  }
+  return x >>> 0;
+}
+
+function randomString(rng, n) {
+  let x = 0;
+  for (let i = 0; i < n; i++) if (rng() < 0.5) x |= 1 << i;
+  return x >>> 0;
+}
+
+// ---------- the careful friend ----------
+const W = N + 1, REAL = streakTable(N), SUS = suspicionTable(N);
+const carefulChance = st => pickChance(REAL, SUS, SUS[st.switches * W + st.longest], N, K);
+function realShare(test) {
+  let c = 0;
+  for (let s = 0; s < W; s++) for (let r = 0; r < W; r++) if (test(s, r)) c += REAL[s * W + r];
+  return c / 2 ** N;
+}
+const SHARE_SWITCH = realShare(s => s >= 7 && s <= 12);   // 83%
+const SHARE_STREAK4 = realShare((s, r) => r >= 4);        // 77%
+const SHARE_STREAK7 = realShare((s, r) => r >= 7);        // 12%
+const SHARE_FEW = realShare(s => s <= 6);                 // 8%
+
+// ---------- challenge links ----------
+// The link holds a random seed and the forged string, masked so the answer can't be read off the link.
+// The seed makes the four real strings, the fake's place in the lineup and the mask.
+function challengeParts(seed) {
+  const rng = mulberry32(seed), pos = Math.floor(rng() * K), reals = [];
+  for (let i = 0; i < K - 1; i++) reals.push(randomString(rng, N));
+  return { pos, reals, mask: Math.floor(rng() * 2 ** N) };
+}
+
+function lineupFor(fake, seed) {
+  const { pos, reals } = challengeParts(seed), list = reals.slice();
+  list.splice(pos, 0, fake);
+  return { list, pos };
+}
+
+function encodeChallenge(fake, seed) {
+  const payload = ((fake ^ challengeParts(seed).mask) | (VERSION << N)) >>> 0;
+  const check = hashString(seed + ':' + fake) & 255;
+  return b64u([seed >>> 24, (seed >>> 16) & 255, (seed >>> 8) & 255, seed & 255, (payload >>> 16) & 255, (payload >>> 8) & 255, payload & 255, check]);
+}
+
+function decodeChallenge(code) {
+  let b;
+  try { b = unb64u(code); } catch { return null; }
+  if (b.length !== 8) return null;
+  const seed = ((b[0] << 24) | (b[1] << 16) | (b[2] << 8) | b[3]) >>> 0;
+  const payload = (b[4] << 16) | (b[5] << 8) | b[6];
+  if (payload >>> N !== VERSION) return null;
+  const fake = ((payload & (2 ** N - 1)) ^ challengeParts(seed).mask) >>> 0;
+  if ((hashString(seed + ':' + fake) & 255) !== b[7]) return null;
+  return { fake, seed };
+}
+
+// ---------- helpers ----------
+const pct = x => Math.round(100 * x) + '%';
+const listText = a => (a.length > 1 ? a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1] : String(a[0]));
+const clean = s => s.replace(/[\x00-\x1f\x7f]/g, '').trim().slice(0, 20);
+
+// Start and end (exclusive) of the first longest streak.
+function longestRun(x) {
+  let best = [0, 1], start = 0;
+  for (let i = 1; i <= N; i++) {
+    if (i === N || ((x >>> i) & 1) !== ((x >>> (i - 1)) & 1)) {
+      if (i - start > best[1] - best[0]) best = [start, i];
+      start = i;
+    }
+  }
+  return best;
+}
+
+const store = loadStore(STORE, { name: '', best: null, mine: {}, answers: {} });
+
+// ---------- drawing ----------
+function coinsHTML(x, len = N, run = null) {
+  let html = '';
+  for (let i = 0; i < N; i++) {
+    if (i >= len) { html += '<span class="coin e' + (i === len ? ' next' : '') + '"></span>'; continue; }
+    const r = run && i >= run[0] && i < run[1] ? ' run' : '';
+    html += '<span class="coin ' + ((x >>> i) & 1 ? 'h' : 't') + r + '"></span>';
+  }
+  return '<div class="coins">' + html + '</div>';
+}
+
+let view = 'home', play = null, spot = null, forge = null;
+
+function show(name) {
+  view = name;
+  for (const id of ['home', 'play', 'forge']) $('#' + id).hidden = id !== name;
+  window.scrollTo(0, 0);
+}
+
+function setStatus(big, small = '') { $('#big').textContent = big; $('#small').textContent = small; }
+
+function setActions(list) {
+  const el = $('#actions');
+  el.innerHTML = '';
+  for (const [label, fn, ghost] of list) {
+    const b = document.createElement('button');
+    b.textContent = label;
+    if (ghost) b.className = 'ghost';
+    b.onclick = fn;
+    el.appendChild(b);
+  }
+}
+
+function renderLineup() {
+  $('#lineup').innerHTML = play.list.map((x, i) => {
+    const st = stats(x, N), done = play.done, fake = done && i === play.pos, mine = i === play.picked;
+    const cls = 'str' + (fake ? ' fake' : '') + (done && mine ? ' picked' : '');
+    const meta = done ? '<div class="meta">' + plural(st.switches, 'switch', 'switches') + ' · longest streak ' + st.longest + '</div>' : '';
+    return '<button class="' + cls + '" data-i="' + i + '"' + (done ? ' disabled' : '') + ' aria-label="String ' + TAGS[i] + (done && mine ? ', your pick' : '') + (fake ? ', forged' : '') + '">' +
+      '<span class="tag">' + TAGS[i] + '</span><span class="body">' + coinsHTML(x, N, done ? longestRun(x) : null) + meta + '</span>' +
+      (fake ? '<span class="stamp">FORGED</span>' : '') + '</button>';
+  }).join('');
+}
+
+// What gave the fake away, in numbers from the lineup.
+function lessonText(list, pos) {
+  const all = list.map(x => stats(x, N)), f = all[pos], real = all.filter((_, i) => i !== pos);
+  const rL = real.map(s => s.longest), rS = real.map(s => s.switches), out = [];
+  if (f.longest <= 3) out.push('The fake’s longest streak is only ' + f.longest + '. The real ones reach ' + listText(rL) + ': real coins make streaks, and ' + pct(SHARE_STREAK4) + ' of real strings have one of 4 or more.');
+  if (f.switches >= 12) out.push('It switches sides ' + f.switches + ' times, the real ones ' + listText(rS) + '. A real coin switches about half the time, around 9 or 10 times in twenty flips.');
+  if (f.longest >= 7) out.push('It overdoes the streaks: a streak of ' + f.longest + ', when only ' + pct(SHARE_STREAK7) + ' of real strings have one of 7 or more.');
+  else if (f.switches <= 6) out.push('It switches only ' + f.switches + ' times, the real ones ' + listText(rS) + '. Only ' + pct(SHARE_FEW) + ' of real strings switch 6 times or fewer.');
+  if (!out.length) out.push('Nothing gave this one away: its longest streak (' + f.longest + ') and its ' + plural(f.switches, 'switch', 'switches') + ' look like a real coin’s. The real ones have streaks of ' + listText(rL) + ' and ' + listText(rS) + ' switches.');
+  return out.join(' ');
+}
+
+function showLesson() {
+  $('#lesson').textContent = lessonText(play.list, play.pos);
+  $('#lesson').hidden = false;
+}
+
+function startLineup(mode, list, pos, extra = {}) {
+  play = Object.assign({ mode, list, pos, picked: null, done: false }, extra);
+  show('play');
+  $('#marks').hidden = true;
+  $('#lesson').hidden = true;
+  setActions([]);
+  renderLineup();
+}
+
+// ---------- spot the fake ----------
+function startSpot() {
+  clearHash();
+  spot = { round: 0, score: 0, marks: [] };
+  spotRound();
+}
+
+function spotRound() {
+  const [p, cap] = LADDER[spot.round], rng = mulberry32(randomSeed());
+  const fake = botString(rng, N, p, cap), list = [];
+  while (list.length < K - 1) { const x = randomString(rng, N); if (x !== fake && !list.includes(x)) list.push(x); }
+  const pos = Math.floor(rng() * K);
+  list.splice(pos, 0, fake);
+  startLineup('spot', list, pos);
+  $('#sub').textContent = 'Round ' + (spot.round + 1) + ' of ' + ROUNDS;
+  setStatus('Which one is fake?', spot.round === 0
+    ? 'Four strings are real coin flips. One was written by a bot that fakes them the way people do. Tap it.'
+    : 'Four are real coin flips, one is fake. ' + spot.score + ' spotted so far.');
+}
+
+function pick(i) {
+  if (!play || play.done) return;
+  play.picked = i;
+  play.done = true;
+  renderLineup();
+  showLesson();
+  if (play.mode === 'spot') {
+    const right = i === play.pos;
+    spot.round++;
+    if (right) spot.score++;
+    spot.marks.push(right);
+    $('#sub').textContent = 'Round ' + spot.round + ' of ' + ROUNDS + ' · ' + spot.score + ' spotted';
+    setStatus(right ? 'Spotted it!' : 'Fooled. The fake was ' + TAGS[play.pos] + '.', right ? TAGS[play.pos] + ' was the fake.' : 'You picked ' + TAGS[i] + ', a real coin.');
+    setActions(spot.round < ROUNDS ? [['Next round', spotRound]] : [['See your score', spotEnd]]);
+  } else {
+    if (play.mode === 'challenge') { store.answers[play.code] = i; saveStore(STORE, store); }
+    challengeResult(false);
+  }
+}
+
+function spotEnd() {
+  const s = spot.score, before = store.best;
+  if (before == null || s > before) { store.best = s; saveStore(STORE, store); }
+  $('#sub').textContent = 'Spot the fake';
+  setStatus('You spotted ' + s + ' of ' + ROUNDS + ' fakes.', before != null && s > before ? 'A new best!' : 'Your best: ' + store.best + ' of ' + ROUNDS + '.');
+  $('#lineup').innerHTML = '';
+  $('#marks').innerHTML = spot.marks.map(m => '<span class="mark ' + (m ? 'hit' : 'miss') + '"></span>').join('');
+  $('#marks').hidden = false;
+  $('#lesson').textContent = 'Guessing spots 2 of 10. Looking for the shortest streak, then the most switches, spots about 6. The last rounds are hard on purpose: those fakes are nearly real. Now try to fool a friend.';
+  $('#lesson').hidden = false;
+  const grid = spot.marks.map(m => (m ? '🟥' : '⬜')).join('');
+  setActions([['Forge your own', () => startForge()], ['Share', () => shareResult({ game: 'Forger', line: 'spotted ' + s + ' of ' + ROUNDS + ' fakes', grid }), true], ['Play again', startSpot, true]]);
+}
+
+// ---------- challenges ----------
+function startChallenge(code, from) {
+  const c = decodeChallenge(code);
+  if (!c) { showHome(); toast('That link looks broken'); return; }
+  const { list, pos } = lineupFor(c.fake, c.seed);
+  startLineup('challenge', list, pos, { code, from });
+  $('#sub').textContent = from ? 'From ' + from : 'Challenge';
+  if (store.mine[code]) {
+    play.mode = 'own';
+    play.done = true;
+    renderLineup();
+    showLesson();
+    setStatus('This is your forgery.', TAGS[pos] + ' is yours. Send the link to a friend and see if they find it.');
+    setActions([['Forge another', () => startForge()], ['Spot the fake', startSpot, true]]);
+    return;
+  }
+  if (store.answers[code] != null) {
+    play.picked = store.answers[code];
+    play.done = true;
+    renderLineup();
+    showLesson();
+    challengeResult(true);
+    return;
+  }
+  setStatus((from || 'Someone') + ' faked one of these. Which one?', 'The other four are real coin flips. You get one pick.');
+}
+
+function challengeResult(again) {
+  const right = play.picked === play.pos, tag = TAGS[play.pos], whose = play.from ? play.from + '’s' : 'The';
+  const note = again ? 'You already answered this one. ' : '';
+  setStatus(right ? 'Caught it!' : 'Fooled!', note + (right ? whose + ' fake was ' + tag + '.' : 'You picked ' + TAGS[play.picked] + ', a real coin. ' + whose + ' fake was ' + tag + '.'));
+  const reply = { right, from: play.from };
+  const acts = [['Forge one back', () => startForge(reply)]];
+  if (play.mode === 'challenge') acts.push([play.from ? 'Tell ' + play.from : 'Send your result', () => shareResult({ game: 'Forger', line: right ? 'I caught your fake 🕵️' : 'you fooled me 🪙' }), true]);
+  acts.push(['Spot the fake', startSpot, true]);
+  setActions(acts);
+}
+
+function handOver() {
+  const { list, pos } = lineupFor(forge.x, forge.seed), from = clean(store.name);
+  startLineup('handover', list, pos, { code: null, from });
+  $('#sub').textContent = 'Hand it over';
+  setStatus((from || 'Your friend') + ' faked one of these. Which one?', 'The other four are real coin flips. You get one pick.');
+}
+
+// ---------- forge ----------
+function startForge(reply = null) {
+  clearHash();
+  forge = { x: 0, len: 0, seed: randomSeed(), reply, code: null };
+  show('forge');
+  $('#name').value = store.name || '';
+  $('#fbig').textContent = reply ? 'Your turn: forge one back.' : 'Write twenty coin flips that look random.';
+  renderForge();
+}
+
+function addFlip(b) {
+  if (!forge || forge.len >= N) return;
+  if (b) forge.x = (forge.x | (1 << forge.len)) >>> 0;
+  forge.len++;
+  renderForge();
+}
+
+function undo() {
+  if (!forge || !forge.len) return;
+  forge.len--;
+  forge.x = (forge.x & ~(1 << forge.len)) >>> 0;
+  renderForge();
+}
+
+function renderForge() {
+  $('#slots').innerHTML = '<span class="body">' + coinsHTML(forge.x, forge.len) + '</span>';
+  $('#sub').textContent = forge.len + ' of ' + N;
+  const full = forge.len === N;
+  $('#heads').disabled = $('#tails').disabled = full;
+  $('#undo').disabled = $('#restart').disabled = !forge.len;
+  $('#linkbox').hidden = true;
+  if (full) showCheck(); else $('#check').hidden = true;
+}
+
+function showCheck() {
+  const st = stats(forge.x, N), chance = carefulChance(st);
+  const [label, color] = chance < 0.1 ? ['Very convincing', 'var(--ink)'] : chance < 0.25 ? ['Convincing', 'var(--ink)'] : chance < 0.45 ? ['Suspicious', 'var(--gold)'] : ['Easy to spot', 'var(--red)'];
+  $('#verdict').textContent = label;
+  $('#meter').style.width = Math.max(2, 100 * chance) + '%';
+  $('#meter').style.background = color;
+  $('#chance').textContent = 'A careful friend would pick yours out of the five ' + pct(chance) + ' of the time. Picking blind: 20%.';
+  const facts = [
+    plural(st.switches, 'switch', 'switches') + '. Most real strings (' + pct(SHARE_SWITCH) + ') switch 7 to 12 times.' + (st.switches > 12 ? ' Yours switches too often.' : st.switches < 7 ? ' Yours switches too rarely.' : ''),
+    'Longest streak: ' + st.longest + '. ' + pct(SHARE_STREAK4) + ' of real strings have a streak of 4 or more.' + (st.longest <= 3 ? ' Yours is short.' : st.longest >= 7 ? ' Yours is long: only ' + pct(SHARE_STREAK7) + ' reach 7.' : ''),
+  ];
+  $('#facts').innerHTML = '';
+  for (const f of facts) { const li = document.createElement('li'); li.textContent = f; $('#facts').appendChild(li); }
+  forge.code = encodeChallenge(forge.x, forge.seed);
+  $('#check').hidden = false;
+}
+
+function challengeURL() {
+  const name = clean(store.name);
+  return location.href.split('#')[0] + '#f=' + forge.code + (name ? '&n=' + encodeURIComponent(name) : '');
+}
+
+async function sendLink() {
+  if (!forge || !forge.code) return;
+  const url = challengeURL(), r = forge.reply, to = r && r.from ? ', ' + r.from : '';
+  store.mine[forge.code] = 1;
+  saveStore(STORE, store);
+  const head = r ? (r.right ? 'Caught your fake' + to + '! Now spot mine.' : 'You fooled me' + to + '. Now spot mine.') : 'I faked twenty coin flips and hid them among four real ones. Can you spot mine?';
+  $('#linkbox').textContent = url;
+  $('#linkbox').hidden = false;
+  await shareText(head + '\n' + url, 'Link copied');
+}
+
+// ---------- navigation ----------
+function showHome() {
+  clearHash();
+  show('home');
+  $('#sub').textContent = '';
+  $('#homeNote').textContent = store.best != null ? 'Your best at spotting: ' + store.best + ' of ' + ROUNDS + '.' : '';
+}
+
+function route() {
+  const h = hashParams(), code = h.get('f');
+  if (code) startChallenge(code, clean(h.get('n') || ''));
+  else showHome();
+}
+
+// ---------- input ----------
+$('#title').onclick = showHome;
+$('#goSpot').onclick = startSpot;
+$('#goForge').onclick = () => startForge();
+$('#lineup').addEventListener('click', e => { const b = e.target.closest('.str'); if (b && !b.disabled) pick(+b.dataset.i); });
+$('#heads').onclick = () => addFlip(1);
+$('#tails').onclick = () => addFlip(0);
+$('#undo').onclick = undo;
+$('#restart').onclick = () => startForge(forge && forge.reply);
+$('#send').onclick = sendLink;
+$('#handover').onclick = handOver;
+$('#name').addEventListener('input', e => { store.name = e.target.value.slice(0, 20); saveStore(STORE, store); });
+window.addEventListener('hashchange', route);
+
+document.addEventListener('keydown', e => {
+  if (e.metaKey || e.ctrlKey || e.altKey || e.target.tagName === 'INPUT') return;
+  const k = e.key.toLowerCase();
+  if (view === 'forge') {
+    if (k === 'h') addFlip(1); else if (k === 't') addFlip(0); else if (k === 'backspace') undo(); else return;
+    e.preventDefault();
+  } else if (view === 'play' && play && !play.done) {
+    const i = Math.max('12345'.indexOf(k), 'abcde'.indexOf(k));
+    if (k.length === 1 && i >= 0) pick(i);
+  } else if (view === 'play' && k === 'enter' && e.target.tagName !== 'BUTTON') {
+    const b = $('#actions button');
+    if (b) b.click();
+  }
+});
+
+route();
+</script>
+</body>
+</html>

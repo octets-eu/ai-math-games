@@ -1,0 +1,572 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Avalanche</title>
+<meta name="claude:search" content="A daily puzzle game on an 11 by 11 sandpile. You drop five grains of sand; a cell that reaches four grains spills onto its neighbours and can set off a chain reaction. Your score is your biggest avalanche, compared with the best line a solver finds. Warm sand-coloured grid with animated avalanches, practice piles and a replay of the best line, in the spirit of daily puzzles like Wordle and based on the Abelian sandpile model.">
+<style>
+  /* kit:css start */
+  /* Shared look of the Playable Math games. Each game sets its own --ink, --muted and --accent after this block. */
+  :root { color-scheme: light; --bg: #f7f3ea; --card: #fffdf8; --line: #e4dccb; --ink: #26231f; --muted: #7b756c; --accent: #b5302a; }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; -webkit-text-size-adjust: 100%; }
+  main { max-width: 480px; margin: 0 auto; padding: 16px 16px 40px; }
+  header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+  h1 { font: 700 30px/1.1 Georgia, "Times New Roman", serif; margin: 0; }
+  #sub { color: var(--muted); font-size: 14px; text-align: right; font-variant-numeric: tabular-nums; }
+  .status { min-height: 52px; margin: 0 0 10px; }
+  .big { font-size: 21px; font-weight: 650; font-variant-numeric: tabular-nums; }
+  .small { color: var(--muted); font-size: 14px; }
+  .panel { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; margin: 12px 0 0; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  button { font: inherit; font-size: 15px; border: 0; border-radius: 999px; padding: 9px 16px; background: var(--ink); color: var(--bg); cursor: pointer; touch-action: manipulation; }
+  button.ghost { background: transparent; color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--line); }
+  button:disabled { opacity: .45; cursor: default; }
+  details { margin-top: 24px; color: var(--muted); font-size: 14px; }
+  summary { cursor: pointer; color: var(--ink); }
+  details ul { padding-left: 20px; margin: 8px 0 0; }
+  details li { margin: 3px 0; }
+  footer { margin-top: 28px; color: var(--muted); font-size: 14px; }
+  footer a { color: inherit; }
+  #toast { position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 20px); background: var(--ink); color: var(--bg); padding: 8px 14px; border-radius: 999px; font-size: 14px; opacity: 0; transition: opacity .25s, transform .25s; pointer-events: none; }
+  #toast.show { opacity: 1; transform: translate(-50%, 0); }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
+  /* kit:css end */
+  :root { --ink: #3b2a1a; --muted: #8a7660; --accent: #e0662b; }
+  #grains { display: flex; gap: 8px; margin: 0 0 10px; }
+  .grain { width: 14px; height: 14px; border-radius: 50%; background: #9a6330; transition: background .2s, box-shadow .2s; }
+  .grain.used { background: transparent; box-shadow: inset 0 0 0 2px #d8c7a6; }
+  #board { display: block; width: min(100%, 60vh); margin: 0 auto; aspect-ratio: 1; touch-action: manipulation; cursor: pointer; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+  #status { min-height: 56px; margin: 12px 0 4px; }
+  #result { padding: 14px 16px; margin: 8px 0 12px; }
+  #score b { font-size: 32px; font-variant-numeric: tabular-nums; }
+  #score span { font-size: 18px; }
+  #score small { display: block; color: var(--muted); font-size: 14px; }
+  #drops { display: flex; gap: 12px; margin: 12px 0 4px; font-variant-numeric: tabular-nums; }
+  .drop { text-align: center; font-size: 12px; color: var(--muted); min-width: 28px; }
+  .drop span { display: block; font-size: 22px; line-height: 1.25; }
+  #next { color: var(--muted); font-size: 14px; margin-top: 12px; font-variant-numeric: tabular-nums; }
+  #next button { margin-left: 8px; padding: 4px 12px; font-size: 14px; }
+</style>
+</head>
+<body>
+<main>
+  <header><h1>Avalanche</h1><div id="sub"></div></header>
+  <div id="grains" aria-label="Grains left"></div>
+  <canvas id="board" aria-label="Sandpile board"></canvas>
+  <div id="status" class="status" aria-live="polite"><div id="big" class="big"></div><div id="small" class="small"></div></div>
+  <section id="result" class="panel" hidden>
+    <div id="score"></div>
+    <div id="drops"></div>
+    <div class="row">
+      <button id="share">Share</button>
+      <button id="replay" class="ghost">Replay best</button>
+    </div>
+    <div id="next"></div>
+  </section>
+  <div class="row">
+    <button id="practice" class="ghost">Practice</button>
+    <button id="newpile" class="ghost" hidden>New pile</button>
+    <button id="today" class="ghost" hidden>Today's pile</button>
+  </div>
+  <details>
+    <summary>How to play</summary>
+    <ul>
+      <li>Tap a cell to drop a grain of sand on it. Darker cells hold more grains.</li>
+      <li>A cell with four grains spills one to each neighbour. Grains that spill over the edge are lost.</li>
+      <li>Spills can set off more spills. That chain is an avalanche, and its size is the number of spills.</li>
+      <li>You have five grains. Your score is your biggest single avalanche.</li>
+      <li>Everyone gets the same pile each day.</li>
+    </ul>
+  </details>
+  <footer><a href="../">More Playable Math</a></footer>
+</main>
+<script>
+'use strict';
+
+// kit:js start
+// Shared code of the Playable Math games. No DOM work runs until a function is called.
+const $ = s => document.querySelector(s);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const pad = n => String(n).padStart(2, '0');
+const plural = (n, word, many = word + 's') => n + ' ' + (n === 1 ? word : many);
+
+// Seeded random numbers: the same seed gives the same game on every device.
+function mulberry32(a) {
+  return function () {
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function hashString(s) {
+  let h = 2166136261 >>> 0;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return h >>> 0;
+}
+
+function randomSeed() {
+  try { return crypto.getRandomValues(new Uint32Array(1))[0]; } catch { return (Math.random() * 2 ** 32) >>> 0; }
+}
+
+// Days: the player's local date, as in Wordle. Day 1 is the launch date.
+const dateKey = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+
+function dayNumber(key, launch) {
+  const [y, m, d] = key.split('-').map(Number), [ly, lm, ld] = launch.split('-').map(Number);
+  return Math.round((Date.UTC(y, m - 1, d) - Date.UTC(ly, lm - 1, ld)) / 864e5) + 1;
+}
+
+function untilTomorrow(now = new Date()) {
+  const s = Math.floor((new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1) - now) / 1000);
+  return pad(Math.floor(s / 3600)) + ':' + pad(Math.floor(s / 60) % 60) + ':' + pad(s % 60);
+}
+
+// Saving: one JSON object per game. Storage can be missing (data: URLs, some private modes), and the game must still work.
+function loadStore(key, defaults) {
+  try { return Object.assign(defaults, JSON.parse(localStorage.getItem(key))); } catch { return defaults; }
+}
+
+function saveStore(key, value) {
+  try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* no storage: the game still works */ }
+}
+
+// Links: challenges travel in the URL fragment, binary codes as base64url.
+const hashParams = () => new URLSearchParams(location.hash.slice(1));
+const b64u = bytes => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const unb64u = s => Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+
+function clearHash() {
+  if (!location.hash) return;
+  try { history.replaceState(null, '', location.href.split('#')[0]); } catch { /* sandboxed: leave it */ }
+}
+
+// Sharing: the share sheet on phones, the clipboard elsewhere.
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); return true; } catch { /* fall back below */ }
+  const ta = document.createElement('textarea');
+  ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+  document.body.appendChild(ta); ta.select();
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch { ok = false; }
+  ta.remove();
+  return ok;
+}
+
+async function shareText(text, copied = 'Copied to clipboard') {
+  if (navigator.share && matchMedia('(pointer: coarse)').matches) {
+    try { await navigator.share({ text }); return; } catch (e) { if (e && e.name === 'AbortError') return; }
+  }
+  toast((await copyText(text)) ? copied : 'Could not copy');
+}
+
+// Results for socials, the same shape in every game:
+//   Avalanche #12 · 187 of 251
+//   ⬜⬜⬜🟨🟥
+//   https://… (only where the page has a public address)
+function resultText({ game, number, line, grid, url = gameURL() }) {
+  return [game + (number ? ' #' + number : '') + ' · ' + line, grid, url].filter(Boolean).join('\n');
+}
+
+const shareResult = r => shareText(resultText(r));
+
+// The game's public address, without the fragment. None for local files, a local server or an embedded copy: nobody else can open those.
+function gameURL() {
+  if (!/^https?:$/.test(location.protocol) || /^(localhost|127\.)/.test(location.hostname)) return '';
+  try { if (window.top !== window) return ''; } catch { return ''; }
+  return location.href.split('#')[0];
+}
+
+let toastTimer = 0;
+function toast(msg) {
+  let t = $('#toast');
+  if (!t) { t = document.createElement('div'); t.id = 'toast'; t.setAttribute('role', 'status'); document.body.appendChild(t); }
+  t.textContent = msg; t.classList.add('show');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 1800);
+}
+// kit:js end
+
+// ---------- settings (from simulation.md) ----------
+const N = 11;            // cells per side
+const GROW = 3;          // grains per cell dropped while growing the pile
+const GRAINS = 5;        // grains per round
+const BEAM = 60;         // width of the "best found" search
+const LAUNCH = '2026-12-17';   // publish date: puzzle #1
+const STORE = 'avalanche-v1';
+
+// ---------- core: same code as sim.js (mulberry32 and hashString are in the kit) ----------
+function neighbours(n) {
+  const nb = new Int32Array(n * n * 4).fill(-1);
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const i = y * n + x, b = i * 4;
+    if (y > 0) nb[b] = i - n;
+    if (y < n - 1) nb[b + 1] = i + n;
+    if (x > 0) nb[b + 2] = i - 1;
+    if (x < n - 1) nb[b + 3] = i + 1;
+  }
+  return nb;
+}
+
+function drop(h, nb, i, stack) {
+  if (++h[i] < 4) return 0;
+  let spills = 0, sp = 0;
+  stack[sp++] = i;
+  while (sp > 0) {
+    const j = stack[--sp], v = h[j];
+    if (v < 4) continue;
+    const t = v >> 2;
+    h[j] = v & 3;
+    spills += t;
+    const b = j * 4;
+    for (let k = 0; k < 4; k++) {
+      const m = nb[b + k];
+      if (m < 0) continue;
+      const before = h[m];
+      h[m] = before + t;
+      if (before < 4 && before + t >= 4) stack[sp++] = m;
+    }
+  }
+  return spills;
+}
+
+function growPile(n, nb, grains, rng) {
+  const h = new Uint16Array(n * n), stack = new Int32Array(n * n);
+  for (let g = 0; g < grains; g++) drop(h, nb, (rng() * n * n) | 0, stack);
+  return h;
+}
+
+const NB = neighbours(N), STACK = new Int32Array(N * N);
+const pileFor = seed => growPile(N, NB, Math.round(GROW * N * N), mulberry32(hashString(seed)));
+
+function maxTrigger(h, scratch) {
+  let best = 0;
+  for (let i = 0; i < h.length; i++) {
+    if (h[i] !== 3) continue;
+    scratch.set(h);
+    const s = drop(scratch, NB, i, STACK);
+    if (s > best) best = s;
+  }
+  return best;
+}
+
+// Beam search for the best five drops, scored by the biggest single avalanche.
+function solve(h0, k, W) {
+  const n2 = h0.length, scratch = new Uint16Array(n2);
+  let states = [{ h: h0.slice(), seq: [], best: 0, value: 0 }];
+  for (let d = 0; d < k; d++) {
+    const last = d === k - 1, cand = [], seen = new Set();
+    for (const st of states) {
+      for (let i = 0; i < n2; i++) {
+        const h = st.h.slice(), v = drop(h, NB, i, STACK), best = Math.max(st.best, v);
+        const key = String.fromCharCode.apply(null, h) + '|' + best;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        const pot = last ? 0 : maxTrigger(h, scratch);
+        cand.push({ h, seq: st.seq.concat(i), best, value: Math.max(best, pot) });
+      }
+    }
+    cand.sort((x, y) => y.value - x.value || y.best - x.best);
+    states = cand.slice(0, W);
+  }
+  return states.reduce((x, y) => (y.best > x.best ? y : x));
+}
+
+// The same avalanche as drop(), but toppled in waves and recorded frame by frame for the animation.
+function avalanche(h, i) {
+  const frames = [];
+  if (++h[i] < 4) return { frames, spills: 0 };
+  const mark = new Uint8Array(h.length);
+  let spills = 0, current = [i];
+  while (current.length) {
+    const toppled = [];
+    for (const j of current) {
+      const v = h[j];
+      if (v < 4) continue;
+      const t = v >> 2;
+      h[j] = v & 3;
+      spills += t;
+      toppled.push(j);
+      for (let k = 0; k < 4; k++) { const m = NB[j * 4 + k]; if (m >= 0) h[m] += t; }
+    }
+    mark.fill(0);
+    const next = [];
+    const consider = m => { if (m >= 0 && h[m] >= 4 && !mark[m]) { mark[m] = 1; next.push(m); } };
+    for (const j of toppled) { consider(j); for (let k = 0; k < 4; k++) consider(NB[j * 4 + k]); }
+    frames.push({ h: h.slice(), toppled, spills });
+    current = next;
+  }
+  return { frames, spills };
+}
+
+// ---------- storage ----------
+const store = loadStore(STORE, { days: {} });
+
+function streak() {
+  let n = 0;
+  const d = new Date();
+  while (store.days[dateKey(d)] && store.days[dateKey(d)].drops.length === GRAINS) { n++; d.setDate(d.getDate() - 1); }
+  return n;
+}
+
+// ---------- drawing ----------
+const canvas = $('#board'), ctx = canvas.getContext('2d');
+const PALETTE = ['#f4ecd8', '#e6cf9c', '#cfa35c', '#9a6330'];
+const HOT = '#e0662b', FLASH = '#fff4dc';
+const glow = new Float32Array(N * N), flash = new Uint8Array(N * N);
+const view = { h: new Uint16Array(N * N), hover: -1, marker: -1 };
+let size = 0, dpr = 1, raf = 0, lastT = 0, game = null;
+
+function resize() {
+  const r = canvas.getBoundingClientRect();
+  dpr = window.devicePixelRatio || 1;
+  size = r.width;
+  canvas.width = Math.round(size * dpr);
+  canvas.height = Math.round(size * dpr);
+  requestDraw();
+}
+
+function requestDraw() { if (!raf) raf = requestAnimationFrame(tick); }
+
+function tick(t) {
+  raf = 0;
+  const dt = lastT ? Math.min(100, t - lastT) : 16;
+  lastT = t;
+  let fading = false;
+  for (let i = 0; i < glow.length; i++) if (glow[i] > 0) { glow[i] = Math.max(0, glow[i] - dt / 1400); if (glow[i] > 0) fading = true; }
+  draw();
+  if (fading || (game && game.busy)) requestDraw(); else lastT = 0;
+}
+
+function cellRect(x, y, w, h, r) {
+  ctx.beginPath();
+  if (ctx.roundRect) ctx.roundRect(x, y, w, h, r); else ctx.rect(x, y, w, h);
+  ctx.fill();
+}
+
+// Grains drawn as a little pile: one, two side by side, three in a triangle.
+const DOTS = [[], [[.5, .56]], [[.37, .6], [.63, .6]], [[.5, .38], [.35, .63], [.65, .63]]];
+
+function draw() {
+  if (!size) return;
+  const s = size / N, gap = Math.max(1.5, s * 0.07), r = s * 0.18;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, size, size);
+  for (let i = 0; i < N * N; i++) {
+    const x = (i % N) * s + gap / 2, y = Math.floor(i / N) * s + gap / 2, w = s - gap, v = view.h[i];
+    ctx.fillStyle = flash[i] ? FLASH : v >= 4 ? HOT : PALETTE[v];
+    cellRect(x, y, w, w, r);
+    if (glow[i] > 0) { ctx.fillStyle = `rgba(214, 74, 32, ${0.62 * glow[i]})`; cellRect(x, y, w, w, r); }
+    if (!flash[i] && v >= 1 && v <= 3) {
+      ctx.fillStyle = v >= 2 ? 'rgba(255, 246, 226, 0.6)' : 'rgba(110, 72, 30, 0.35)';
+      for (const [dx, dy] of DOTS[v]) { ctx.beginPath(); ctx.arc(x + dx * w, y + dy * w, w * 0.075, 0, Math.PI * 2); ctx.fill(); }
+    }
+    if (i === view.hover && game && !game.busy && !game.done) {
+      ctx.strokeStyle = 'rgba(59, 42, 26, 0.55)'; ctx.lineWidth = 2;
+      ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x + 1, y + 1, w - 2, w - 2, r); else ctx.rect(x + 1, y + 1, w - 2, w - 2); ctx.stroke();
+    }
+    if (i === view.marker) {
+      ctx.strokeStyle = '#3b2a1a'; ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.arc(x + w / 2, y + w / 2, w * 0.36, 0, Math.PI * 2); ctx.stroke();
+    }
+  }
+}
+
+// ---------- the round ----------
+const square = s => (s === 0 ? '⬜' : s < 25 ? '🟨' : s < 75 ? '🟧' : '🟥');
+
+function setStatus(big, small = '') { $('#big').textContent = big; $('#small').textContent = small; }
+
+function updateGrains(left = GRAINS - game.drops.length) {
+  $('#grains').innerHTML = Array.from({ length: GRAINS }, (_, i) => `<div class="grain${i < left ? '' : ' used'}"></div>`).join('');
+  $('#grains').setAttribute('aria-label', `${plural(left, 'grain')} left`);
+}
+
+function updateButtons() {
+  const daily = game.mode === 'daily', busy = game.busy;
+  $('#practice').hidden = !daily;
+  $('#newpile').hidden = daily;
+  $('#today').hidden = daily;
+  for (const id of ['#practice', '#newpile', '#today', '#replay', '#share']) $(id).disabled = busy;
+}
+
+function persist() {
+  if (game.mode !== 'daily') return;
+  store.days[game.key] = { drops: game.drops, best: game.best, bestSeq: game.bestSeq };
+  saveStore(STORE, store);
+}
+
+async function playFrames(frames, label) {
+  const per = Math.max(16, Math.min(70, 2000 / frames.length));
+  for (const f of frames) {
+    flash.fill(0);
+    for (const j of f.toppled) { flash[j] = 1; glow[j] = 1; }
+    view.h.set(f.h);
+    setStatus(`${label}${f.spills}`);
+    requestDraw();
+    await sleep(per);
+  }
+  flash.fill(0);
+}
+
+async function dropAt(i) {
+  if (!game || game.busy || game.done) return;
+  game.busy = true;
+  updateButtons();
+  view.marker = i;
+  const { frames, spills } = avalanche(game.h, i);
+  game.drops.push(i);
+  game.spills.push(spills);
+  persist();
+  updateGrains();
+  if (frames.length) await playFrames(frames, 'Avalanche: ');
+  view.h.set(game.h);
+  const left = GRAINS - game.drops.length, biggest = Math.max(...game.spills);
+  setStatus(spills ? `Avalanche: ${plural(spills, 'spill')}` : 'No avalanche', left ? `${plural(left, 'grain')} left · biggest so far: ${biggest}` : '');
+  game.busy = false;
+  updateButtons();
+  requestDraw();
+  if (!left) await finish();
+}
+
+async function finish() {
+  game.done = true;
+  if (game.best == null) {
+    setStatus(`Biggest avalanche: ${Math.max(...game.spills)}`, 'Finding the best line…');
+    await sleep(40);
+    const r = solve(game.pile, GRAINS, BEAM);
+    game.best = r.best;
+    game.bestSeq = r.seq;
+    persist();
+  }
+  showResult();
+}
+
+function showResult() {
+  const mine = Math.max(...game.spills), daily = game.mode === 'daily';
+  let score;
+  if (mine > game.best) score = `<b>${mine}</b> <span>beats the best found (${game.best})</span><small>your biggest avalanche</small>`;
+  else if (mine === game.best) score = `<b>${mine}</b> <span>matches the best found</span><small>your biggest avalanche</small>`;
+  else score = `<b>${mine}</b> <span>of ${game.best}</span><small>your biggest avalanche, against the best found</small>`;
+  $('#score').innerHTML = score;
+  $('#drops').innerHTML = game.spills.map(s => `<div class="drop"><span>${square(s)}</span>${s}</div>`).join('');
+  $('#share').hidden = !daily;
+  $('#next').hidden = !daily;
+  $('#result').hidden = false;
+  setStatus(`Biggest avalanche: ${mine}`, daily ? `Day streak: ${streak()}` : 'Practice pile');
+  if (daily) startCountdown();
+  updateButtons();
+}
+
+function share() {
+  const mine = Math.max(...game.spills);
+  shareResult({ game: 'Avalanche', number: game.number >= 1 ? game.number : 0, line: mine >= game.best ? mine + ' (best found)' : mine + ' of ' + game.best, grid: game.spills.map(square).join('') });
+}
+
+let countdownTimer = 0;
+function startCountdown() {
+  clearInterval(countdownTimer);
+  const el = $('#next');
+  const update = () => {
+    const now = new Date();
+    if (dateKey(now) !== game.key) {
+      clearInterval(countdownTimer);
+      el.innerHTML = 'A new pile is ready.<button class="ghost" id="reload">Play it</button>';
+      $('#reload').onclick = startDaily;
+      return;
+    }
+    el.textContent = 'Next pile in ' + untilTomorrow(now);
+  };
+  update();
+  countdownTimer = setInterval(update, 1000);
+}
+
+async function replayBest() {
+  if (!game || game.busy || !game.bestSeq) return;
+  game.busy = true;
+  updateButtons();
+  const h = game.pile.slice();
+  glow.fill(0);
+  view.h.set(h);
+  view.marker = -1;
+  setStatus('Best line', 'Watch where the grains go.');
+  updateGrains(GRAINS);
+  requestDraw();
+  await sleep(600);
+  let biggest = 0;
+  for (let d = 0; d < game.bestSeq.length; d++) {
+    const i = game.bestSeq[d], label = `Best line, drop ${d + 1} of ${GRAINS}`;
+    view.marker = i;
+    updateGrains(GRAINS - d - 1);
+    setStatus(label);
+    requestDraw();
+    await sleep(500);
+    const { frames, spills } = avalanche(h, i);
+    if (frames.length) await playFrames(frames, `${label}: `);
+    view.h.set(h);
+    biggest = Math.max(biggest, spills);
+    setStatus(label, spills ? `Avalanche: ${plural(spills, 'spill')}` : 'No avalanche: building up');
+    requestDraw();
+    await sleep(spills ? 900 : 600);
+  }
+  setStatus(`Best line: biggest avalanche ${biggest}`, 'Build the pile up first, then set it off.');
+  game.busy = false;
+  updateButtons();
+  requestDraw();
+}
+
+// ---------- modes ----------
+function setupGame(mode, key, seed) {
+  clearInterval(countdownTimer);
+  game = { mode, key, number: key ? dayNumber(key, LAUNCH) : 0, pile: pileFor(seed), drops: [], spills: [], busy: false, done: false, best: null, bestSeq: null };
+  game.h = game.pile.slice();
+  const rec = mode === 'daily' ? store.days[key] : null;
+  if (rec) {
+    for (const c of rec.drops.slice(0, GRAINS)) { game.spills.push(drop(game.h, NB, c, STACK)); game.drops.push(c); }
+    if (rec.best != null) { game.best = rec.best; game.bestSeq = rec.bestSeq; }
+  }
+  glow.fill(0); flash.fill(0);
+  view.h.set(game.h);
+  view.marker = game.drops.length ? game.drops[game.drops.length - 1] : -1;
+  const when = key ? new Date(key + 'T12:00').toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }) : '';
+  $('#sub').textContent = mode === 'daily' ? (game.number >= 1 ? `#${game.number} · ${when}` : `Preview · ${when}`) : 'Practice';
+  $('#result').hidden = true;
+  updateGrains();
+  updateButtons();
+  if (game.drops.length) {
+    const left = GRAINS - game.drops.length;
+    setStatus(`Biggest so far: ${Math.max(...game.spills)}`, `${plural(left, 'grain')} left`);
+  } else {
+    setStatus('Drop a grain. Four grains spill.', 'Five grains. Your score is your biggest avalanche.');
+  }
+  requestDraw();
+  if (game.drops.length === GRAINS) finish();
+}
+
+function startDaily() { const key = dateKey(new Date()); setupGame('daily', key, `avalanche:${N}:${key}`); }
+function startPractice() { setupGame('practice', null, `practice:${Math.random()}`); }
+
+// ---------- input ----------
+function cellAt(e) {
+  const r = canvas.getBoundingClientRect();
+  const x = Math.floor(((e.clientX - r.left) / r.width) * N), y = Math.floor(((e.clientY - r.top) / r.height) * N);
+  return x >= 0 && x < N && y >= 0 && y < N ? y * N + x : -1;
+}
+canvas.addEventListener('pointerdown', e => { if (e.button > 0) return; const i = cellAt(e); if (i >= 0) dropAt(i); });
+canvas.addEventListener('pointermove', e => { if (e.pointerType !== 'mouse') return; const i = cellAt(e); if (i !== view.hover) { view.hover = i; requestDraw(); } });
+canvas.addEventListener('pointerleave', () => { view.hover = -1; requestDraw(); });
+$('#share').onclick = share;
+$('#replay').onclick = replayBest;
+$('#practice').onclick = () => { if (!game.busy) startPractice(); };
+$('#newpile').onclick = () => { if (!game.busy) startPractice(); };
+$('#today').onclick = () => { if (!game.busy) startDaily(); };
+window.addEventListener('resize', resize);
+
+resize();
+startDaily();
+</script>
+</body>
+</html>

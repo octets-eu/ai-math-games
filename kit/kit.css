@@ -1,0 +1,26 @@
+/* Shared look of the Playable Math games. Each game sets its own --ink, --muted and --accent after this block. */
+:root { color-scheme: light; --bg: #f7f3ea; --card: #fffdf8; --line: #e4dccb; --ink: #26231f; --muted: #7b756c; --accent: #b5302a; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; -webkit-text-size-adjust: 100%; }
+main { max-width: 480px; margin: 0 auto; padding: 16px 16px 40px; }
+header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+h1 { font: 700 30px/1.1 Georgia, "Times New Roman", serif; margin: 0; }
+#sub { color: var(--muted); font-size: 14px; text-align: right; font-variant-numeric: tabular-nums; }
+.status { min-height: 52px; margin: 0 0 10px; }
+.big { font-size: 21px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.small { color: var(--muted); font-size: 14px; }
+.panel { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; margin: 12px 0 0; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+button { font: inherit; font-size: 15px; border: 0; border-radius: 999px; padding: 9px 16px; background: var(--ink); color: var(--bg); cursor: pointer; touch-action: manipulation; }
+button.ghost { background: transparent; color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--line); }
+button:disabled { opacity: .45; cursor: default; }
+details { margin-top: 24px; color: var(--muted); font-size: 14px; }
+summary { cursor: pointer; color: var(--ink); }
+details ul { padding-left: 20px; margin: 8px 0 0; }
+details li { margin: 3px 0; }
+footer { margin-top: 28px; color: var(--muted); font-size: 14px; }
+footer a { color: inherit; }
+#toast { position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 20px); background: var(--ink); color: var(--bg); padding: 8px 14px; border-radius: 999px; font-size: 14px; opacity: 0; transition: opacity .25s, transform .25s; pointer-events: none; }
+#toast.show { opacity: 1; transform: translate(-50%, 0); }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
